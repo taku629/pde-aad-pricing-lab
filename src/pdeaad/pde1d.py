@@ -110,6 +110,24 @@ def crank_nicolson_european(
     return PDE1DResult(s_grid=s, values=v, price_s0=price, delta_s0=delta, gamma_s0=gamma)
 
 
+def verify_cn_convergence_order(
+    s0: float = 100.0,
+    k: float = 100.0,
+    t_mat: float = 1.0,
+    r: float = 0.05,
+    sigma: float = 0.20,
+    grids: tuple[tuple[int, int], ...] = ((75, 50), (150, 100), (300, 200)),
+) -> tuple[list[float], float]:
+    """Computes Crank-Nicolson absolute errors across refined grids and empirical O(h^p) slope."""
+    exact = bs_price(s0, k, t_mat, r, sigma, is_call=True)
+    errors = [
+        abs(crank_nicolson_european(s0, k, t_mat, r, sigma, n_s=ns, n_t=nt).price_s0 - exact)
+        for ns, nt in grids
+    ]
+    ratios = [np.log2(errors[i] / max(errors[i + 1], 1e-15)) for i in range(len(errors) - 1)]
+    return errors, float(np.mean(ratios))
+
+
 def psor_american_put(
     s0: float,
     k: float,

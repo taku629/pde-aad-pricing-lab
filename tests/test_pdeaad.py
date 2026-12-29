@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from pdeaad.aad import benchmark_aad_vs_bump
 from pdeaad.heston_adi import HestonParams, heston_adi_call
-from pdeaad.pde1d import bs_price, crank_nicolson_european, psor_american_put
+from pdeaad.pde1d import (
+    bs_price,
+    crank_nicolson_european,
+    psor_american_put,
+    verify_cn_convergence_order,
+)
 
 
 def test_crank_nicolson_and_american_psor() -> None:
@@ -33,3 +38,17 @@ def test_reverse_mode_aad_exactness_and_speedup() -> None:
         assert row.max_abs_error < 1e-6
     # At N=100 Greeks, O(1) Reverse-Mode AAD must be dramatically faster than O(N) bumping
     assert rows[-1].speedup > 5.0
+
+
+def test_crank_nicolson_second_order_convergence_and_put_call_parity() -> None:
+    import math
+
+    errors, order = verify_cn_convergence_order()
+    # Monotonic error reduction and empirical 2nd-order convergence O(h^2)
+    assert errors[0] > errors[1] > errors[2]
+    assert 1.85 < order < 2.25
+
+    c = crank_nicolson_european(100.0, 100.0, 1.0, 0.05, 0.20, is_call=True).price_s0
+    p = crank_nicolson_european(100.0, 100.0, 1.0, 0.05, 0.20, is_call=False).price_s0
+    parity_rhs = 100.0 - 100.0 * math.exp(-0.05 * 1.0)
+    assert abs((c - p) - parity_rhs) < 1e-3
